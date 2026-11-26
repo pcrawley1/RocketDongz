@@ -1,12 +1,12 @@
 // Preview edition of the Gazette: from Wednesday on, the newsletter looks ahead to this week's
 // matchups. It covers the stakes (playoff math), who each manager is leaning on, injury sweats,
 // revenge games, rematches, and live scores once games kick off.
-import { scoreStats, NON_STARTING } from "./scoring.js?v=20261119091849";
-import { avatarUrl } from "./sleeper.js?v=20261119091849";
-import { personaFor } from "./personas.js?v=20261119091849";
-import { isChugLeague } from "./chugs.js?v=20261119091849";
-import { teamsThrough, standSort, winChance } from "./newsletter.js?v=20261119091849";
-import { esc, f1, rec, pairs, seeded, fill, itify, leagueDisplay } from "./util.js?v=20261119091849";
+import { scoreStats, NON_STARTING } from "./scoring.js?v=20261126123222";
+import { avatarUrl } from "./sleeper.js?v=20261126123222";
+import { personaFor } from "./personas.js?v=20261126123222";
+import { isChugLeague } from "./chugs.js?v=20261126123222";
+import { teamsThrough, standSort, winChance } from "./newsletter.js?v=20261126123222";
+import { esc, f1, rec, pairs, seeded, fill, itify, leagueDisplay } from "./util.js?v=20261126123222";
 
 const ord = (n) => n + (["th", "st", "nd", "rd"][((n % 100) - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
 
@@ -366,6 +366,7 @@ export function buildPreview(d) {
     lock.sp >= 15 ? `🔒 Lock: ${Bn(lock.a.projTotal >= lock.b.projTotal ? lock.a.r.roster_id : lock.b.r.roster_id)} by <b>${f1(lock.sp)}</b>` : null,
     coin !== gotw && coin.sp < 5 ? `🪙 Coin flip: ${Bn(coin.a.r.roster_id)} vs ${Bn(coin.b.r.roster_id)} (${f1(coin.sp)} apart)` : null,
     wwTldr,
+    ...(d.town?.tldr || []),
     isChugLeague(league) ? `🍺 Chug watch: ${Bn(low.r.roster_id)} is projected lowest (<b>${f1(low.projTotal)}</b>). Stretch that throat.` : `🗑️ Projected basement: ${Bn(low.r.roster_id)} at <b>${f1(low.projTotal)}</b>`,
   ].filter(Boolean);
 
@@ -381,6 +382,7 @@ export function buildPreview(d) {
     <section class="tldr"><div class="tldr-title">The 10-second version</div><ul>${tldr.map((x) => `<li>${x}</li>`).join("")}</ul></section>
     <section class="nl-section"><h3>Week ${W} Matchups</h3><div class="pv-grid">${ordered.map(card).join("")}</div>
       <p class="note">Projections use your league's scoring and current lineups. Win % is a rough estimate. "Counting on" = each team's top projected starters.</p></section>
+    ${d.town?.html || ""}
     ${wwHtml}
     ${picture ? `<section class="nl-section"><h3>Playoff Picture</h3><p class="dim pp-sub">Top ${P} make it · ${left} regular-season game${left === 1 ? "" : "s"} left including this week</p><div class="card pp-card">${picture}</div></section>` : ""}
     ${lastDone ? `<p class="recap-link"><button type="button" class="upload-btn secondary" data-recap="${lastDone}">📰 Read the Week ${lastDone} recap</button></p>` : ""}

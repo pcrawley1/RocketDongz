@@ -2,8 +2,8 @@
 // has been passed around, who cut him, his best week, points wasted on the bench, injuries, age,
 // next opponent, FAAB price, and how the add compares with the drop. An honest verdict follows, and
 // no line repeats on the page.
-import { esc, f1, seeded, fill, itify } from "./util.js?v=20261119091849";
-import { personaFor } from "./personas.js?v=20261119091849";
+import { esc, f1, seeded, fill, itify } from "./util.js?v=20261126123222";
+import { personaFor } from "./personas.js?v=20261126123222";
 
 const V = {
   // verdicts by tier, honest first, mean second

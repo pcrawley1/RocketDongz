@@ -1,9 +1,9 @@
 // Builds the weekly newsletter: TL;DR + scoreboard recaps + awards + standings roasts + preview.
-import { computeAdvanced } from "./stats.js?v=20261119091849";
-import { scoreStats, optimalScore, NON_STARTING } from "./scoring.js?v=20261119091849";
-import { avatarUrl } from "./sleeper.js?v=20261119091849";
-import { personaFor } from "./personas.js?v=20261119091849";
-import { esc, f1, f2, rec, pairs, seeded, fill, leagueDisplay } from "./util.js?v=20261119091849";
+import { computeAdvanced } from "./stats.js?v=20261126123222";
+import { scoreStats, optimalScore, NON_STARTING } from "./scoring.js?v=20261126123222";
+import { avatarUrl } from "./sleeper.js?v=20261126123222";
+import { personaFor } from "./personas.js?v=20261126123222";
+import { esc, f1, f2, rec, pairs, seeded, fill, leagueDisplay } from "./util.js?v=20261126123222";
 
 // ---------------------------------------------------------------- templates (short = readable)
 const T = {
@@ -346,6 +346,7 @@ export function buildNewsletter(d) {
     `🗑️ ${B(name(lowRow.roster_id))} scraped together <b>${f2(lowRow.points)}</b>`,
     biggestRiser ? `📈 ${B(biggestRiser.t.team)} jumped <b>${biggestRiser.move}</b> spot${biggestRiser.move > 1 ? "s" : ""} in the power rankings` : null,
     gotwLine ? `🔥 Next week's Game of the Week: <b>${gotwLine}</b>` : null,
+    ...(d.town?.tldr || []),
   ].filter(Boolean);
 
   const disp = leagueDisplay(league.name);
@@ -366,6 +367,7 @@ export function buildNewsletter(d) {
         <p class="quip">${a.quip}</p>
       </div>`).join("")}
     </div></section>
+    ${d.town?.html || ""}
     <section class="nl-section"><h3>State of the League</h3><div class="standings-list">${standingsHtml}</div></section>
     ${previewHtml}
   </div>`;

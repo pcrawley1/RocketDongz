@@ -1,18 +1,19 @@
-import { sleeper, avatarUrl } from "./sleeper.js?v=20261119091849";
-import { buildTeams, computeAdvanced, sortStandings } from "./stats.js?v=20261119091849";
-import { scoreStats, NON_STARTING } from "./scoring.js?v=20261119091849";
-import { playerNews } from "./news.js?v=20261119091849";
-import { buildNewsletter } from "./newsletter.js?v=20261119091849";
-import { buildPreview } from "./preview.js?v=20261119091849";
-import { isChugLeague, listChugs, uploadChug, videoUrl, INTEGRITY_START_WEEK } from "./chugs.js?v=20261119091849";
-import { personaFor } from "./personas.js?v=20261119091849";
-import { loadTrades, gradeTrades, replacementLevels } from "./trades.js?v=20261119091849";
-import { loadMoves, rateMoves } from "./waivers.js?v=20261119091849";
-import { loadHistory, crunch } from "./history.js?v=20261119091849";
-import { waiverTalk } from "./waivertalk.js?v=20261119091849";
-import { preseasonFor } from "./preseason.js?v=20261119091849";
-import { seeded } from "./util.js?v=20261119091849";
-import { esc, f1, f2, pct, rec, signed, stripTags, pairs, leagueDisplay } from "./util.js?v=20261119091849";
+import { sleeper, avatarUrl } from "./sleeper.js?v=20261126123222";
+import { buildTeams, computeAdvanced, sortStandings } from "./stats.js?v=20261126123222";
+import { scoreStats, NON_STARTING } from "./scoring.js?v=20261126123222";
+import { playerNews } from "./news.js?v=20261126123222";
+import { buildNewsletter } from "./newsletter.js?v=20261126123222";
+import { buildPreview } from "./preview.js?v=20261126123222";
+import { isChugLeague, listChugs, uploadChug, videoUrl, INTEGRITY_START_WEEK } from "./chugs.js?v=20261126123222";
+import { personaFor } from "./personas.js?v=20261126123222";
+import { topicsFor, buildTownTalk } from "./towntalk.js?v=20261126123222";
+import { loadTrades, gradeTrades, replacementLevels } from "./trades.js?v=20261126123222";
+import { loadMoves, rateMoves } from "./waivers.js?v=20261126123222";
+import { loadHistory, crunch } from "./history.js?v=20261126123222";
+import { waiverTalk } from "./waivertalk.js?v=20261126123222";
+import { preseasonFor } from "./preseason.js?v=20261126123222";
+import { seeded } from "./util.js?v=20261126123222";
+import { esc, f1, f2, pct, rec, signed, stripTags, pairs, leagueDisplay } from "./util.js?v=20261126123222";
 
 const DEFAULT_USER = "PierceCrawley";
 const DEFAULT_LEAGUE = "Rocket Dongs"; // what first-time visitors to the bare URL see
@@ -214,8 +215,8 @@ async function newsletter() {
   loading("Stopping the presses…");
   const season = ctx.league.season;
   if (W === ctx.previewWeek) {
-    const [players, proj, ww] = await Promise.all([
-      sleeper.players().catch(() => ({})), sleeper.projections(season, W), waiverData().catch(() => null),
+    const [players, proj, ww, town] = await Promise.all([
+      sleeper.players().catch(() => ({})), sleeper.projections(season, W), waiverData().catch(() => null), townTalk(W),
     ]);
     if (!stillOn("newsletter", W)) return;
     let waivers = null;
@@ -227,7 +228,7 @@ async function newsletter() {
     }
     ui.main.innerHTML = buildPreview({
       league: ctx.league, teams: ctx.baseTeams, allWeeks: ctx.allWeeks, players, week: W, lastDone: ctx.lastDone, proj,
-      regEnd: (ctx.league.settings.playoff_week_start || 15) - 1, waivers,
+      regEnd: (ctx.league.settings.playoff_week_start || 15) - 1, waivers, town,
     });
     ui.main.querySelector("[data-goto]")?.addEventListener("click", (e) => {
       document.querySelector(`.tab[data-tab="${e.currentTarget.dataset.goto}"]`)?.click(); window.scrollTo(0, 0);
@@ -237,15 +238,31 @@ async function newsletter() {
     });
     return;
   }
-  const [players, projThis, projNext] = await Promise.all([
+  const [players, projThis, projNext, town] = await Promise.all([
     sleeper.players().catch(() => ({})),
     sleeper.projections(season, W),
     ctx.allWeeks[W + 1] ? sleeper.projections(season, W + 1) : Promise.resolve(null),
+    townTalk(W),
   ]);
   if (!stillOn("newsletter", W)) return;
   ui.main.innerHTML = buildNewsletter({
-    league: ctx.league, teams: ctx.baseTeams, allWeeks: ctx.allWeeks, players, week: W, projThis, projNext, me: ctx.me,
+    league: ctx.league, teams: ctx.baseTeams, allWeeks: ctx.allWeeks, players, week: W, projThis, projNext, me: ctx.me, town,
   });
+}
+
+// 🗣️ Group-chat topics (see towntalk.js) for this newsletter week; null when there are none.
+async function townTalk(W) {
+  const topics = topicsFor(ctx.league.league_id, W);
+  if (!topics.length) return null;
+  try {
+    const [players, ...lists] = await Promise.all([
+      sleeper.players().catch(() => ({})),
+      ...[...new Set(topics.map((t) => t.week))].map((w) => sleeper.transactions(ctx.league.league_id, w).catch(() => [])),
+    ]);
+    const trades = lists.flat().filter((t) => t?.type === "trade" && t.status === "complete");
+    const t = buildTownTalk({ topics, trades, teams: ctx.baseTeams, allWeeks: ctx.allWeeks, through: Math.min(W, ctx.lastDone), players });
+    return t.html ? t : null;
+  } catch (e) { console.warn("town talk", e); return null; }
 }
 
 // ---------- standings ----------

@@ -52,6 +52,10 @@ export const PERSONAS = {
   },
   superforrest: {
     nick: "Forrest",
+    tradeLoss: [
+      "Forrest is regulation size, and he still came out of this deal a little deflated.",
+      "Forrest got a fair trade by Forrest standards. Everyone else calls it getting handed off.",
+    ],
     tag: "🏈 regulation size",
     loss: [
       "{W} spiked Forrest like a football. Zev was right.",
