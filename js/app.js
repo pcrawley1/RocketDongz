@@ -1,19 +1,19 @@
-import { sleeper, avatarUrl } from "./sleeper.js?v=20261126123222";
-import { buildTeams, computeAdvanced, sortStandings } from "./stats.js?v=20261126123222";
-import { scoreStats, NON_STARTING } from "./scoring.js?v=20261126123222";
-import { playerNews } from "./news.js?v=20261126123222";
-import { buildNewsletter } from "./newsletter.js?v=20261126123222";
-import { buildPreview } from "./preview.js?v=20261126123222";
-import { isChugLeague, listChugs, uploadChug, videoUrl, INTEGRITY_START_WEEK } from "./chugs.js?v=20261126123222";
-import { personaFor } from "./personas.js?v=20261126123222";
-import { topicsFor, buildTownTalk } from "./towntalk.js?v=20261126123222";
-import { loadTrades, gradeTrades, replacementLevels } from "./trades.js?v=20261126123222";
-import { loadMoves, rateMoves } from "./waivers.js?v=20261126123222";
-import { loadHistory, crunch } from "./history.js?v=20261126123222";
-import { waiverTalk } from "./waivertalk.js?v=20261126123222";
-import { preseasonFor } from "./preseason.js?v=20261126123222";
-import { seeded } from "./util.js?v=20261126123222";
-import { esc, f1, f2, pct, rec, signed, stripTags, pairs, leagueDisplay } from "./util.js?v=20261126123222";
+import { sleeper, avatarUrl } from "./sleeper.js?v=20261130091923";
+import { buildTeams, computeAdvanced, sortStandings } from "./stats.js?v=20261130091923";
+import { scoreStats, NON_STARTING } from "./scoring.js?v=20261130091923";
+import { playerNews } from "./news.js?v=20261130091923";
+import { buildNewsletter } from "./newsletter.js?v=20261130091923";
+import { buildPreview } from "./preview.js?v=20261130091923";
+import { isChugLeague, listChugs, uploadChug, videoUrl, INTEGRITY_START_WEEK } from "./chugs.js?v=20261130091923";
+import { personaFor } from "./personas.js?v=20261130091923";
+import { topicsFor, buildTownTalk } from "./towntalk.js?v=20261130091923";
+import { loadTrades, gradeTrades, replacementLevels } from "./trades.js?v=20261130091923";
+import { loadMoves, rateMoves } from "./waivers.js?v=20261130091923";
+import { loadHistory, crunch } from "./history.js?v=20261130091923";
+import { waiverTalk } from "./waivertalk.js?v=20261130091923";
+import { preseasonFor } from "./preseason.js?v=20261130091923";
+import { seeded } from "./util.js?v=20261130091923";
+import { esc, f1, f2, pct, rec, signed, stripTags, pairs, leagueDisplay } from "./util.js?v=20261130091923";
 
 const DEFAULT_USER = "PierceCrawley";
 const DEFAULT_LEAGUE = "Rocket Dongs"; // what first-time visitors to the bare URL see
@@ -250,6 +250,12 @@ async function newsletter() {
   });
 }
 
+// The in-progress week once any game in it has scored, else null.
+function liveWeek() {
+  const w = ctx.previewWeek;
+  return w && (ctx.allWeeks[w] || []).some((r) => r.points > 0) ? w : null;
+}
+
 // 🗣️ Group-chat topics (see towntalk.js) for this newsletter week; null when there are none.
 async function townTalk(W) {
   const topics = topicsFor(ctx.league.league_id, W);
@@ -260,7 +266,9 @@ async function townTalk(W) {
       ...[...new Set(topics.map((t) => t.week))].map((w) => sleeper.transactions(ctx.league.league_id, w).catch(() => [])),
     ]);
     const trades = lists.flat().filter((t) => t?.type === "trade" && t.status === "complete");
-    const t = buildTownTalk({ topics, trades, teams: ctx.baseTeams, allWeeks: ctx.allWeeks, through: Math.min(W, ctx.lastDone), players });
+    const live = liveWeek();
+    const done = Math.min(W, ctx.lastDone);
+    const t = buildTownTalk({ topics, trades, teams: ctx.baseTeams, allWeeks: ctx.allWeeks, through: live && W >= live ? live : done, done, live, players });
     return t.html ? t : null;
   } catch (e) { console.warn("town talk", e); return null; }
 }
@@ -687,6 +695,8 @@ async function tradesView() {
   const regEnd = (ctx.league.settings.playoff_week_start || 15) - 1;
   const futureWeeks = [];
   for (let w = ctx.lastDone + 1; w <= regEnd; w++) futureWeeks.push(w);
+  // This week's live points count as soon as games start; players who haven't played yet keep their projection.
+  const live = liveWeek();
   const [players, trades, ...projs] = await Promise.all([
     sleeper.players().catch(() => ({})),
     loadTrades(ctx.league.league_id, ctx.maxWeek),
@@ -698,10 +708,12 @@ async function tradesView() {
   const sc = ctx.league.scoring_settings || {};
   const posOf = (pid) => players[pid]?.pos || (isNaN(pid) ? "DEF" : "");
   const tradedIds = new Set(trades.flatMap((t) => Object.keys(t.adds || {})));
+  const playedLive = new Set(live ? (ctx.allWeeks[live] || []).flatMap((r) => Object.entries(r.players_points || {}).filter(([, v]) => v).map(([pid]) => pid)) : []);
   const ros = new Map();
   for (const pid of tradedIds) {
     let pts = 0, games = 0;
-    for (const p of projs) {
+    for (const [i, p] of projs.entries()) {
+      if (futureWeeks[i] === live && playedLive.has(pid)) continue; // already counted as real points
       const v = p[pid] ? scoreStats(p[pid].stats, sc) : 0;
       if (v > 0) { pts += v; games++; }
     }
@@ -712,7 +724,7 @@ async function tradesView() {
   const repl = replacementLevels(
     Object.entries(replWeek).map(([pid, p]) => [pid, scoreStats(p.stats, sc)]),
     posOf, ctx.league.roster_positions, ctx.teams.length);
-  const graded = gradeTrades(trades, ctx.allWeeks, ctx.lastDone, {
+  const graded = gradeTrades(trades, ctx.allWeeks, live || ctx.lastDone, {
     currentRosters: new Map(ctx.teams.map((t) => [t.rosterId, new Set(t.players)])), ros, repl, posOf,
   });
 
@@ -784,6 +796,18 @@ async function tradesView() {
     </div>`;
   };
 
+  // How the trade aged in the most recent week (live if games are underway).
+  const lw = live || ctx.lastDone;
+  const latestHtml = (g) => {
+    if (g.unscored || g.leg >= lw || g.sides.length < 2 || !g.sides.some((s) => s.recvLatest)) return "";
+    const [a, b] = [...g.sides].sort((x, y) => y.recvLatest - x.recvLatest);
+    const gap = a.recvLatest - b.recvLatest;
+    const ahead = g.winner.rid === a.rid;
+    const take = gap < 3 ? "a wash" : ahead ? `${esc(team(a.rid).team)} pulls further ahead` : `${esc(team(a.rid).team)} claws some back`;
+    return `<div class="trade-latest"><span class="tl-wk">${lw === live ? `🔴 Week ${lw} so far` : `Week ${lw}`}</span>
+      ${g.sides.map((s) => `<span>${esc(team(s.rid).team)} ${!s.recvLatest && lw === live ? `<span class="dim">yet to play</span>` : `<b>+${f1(s.recvLatest)}</b>`}</span>`).join("")}
+      <span class="dim">${take}</span></div>`;
+  };
   const cards = graded.map((g) => {
     const date = new Date(g.t.created).toLocaleDateString([], { month: "short", day: "numeric" });
     const when = seasonStart && g.t.created < seasonStart ? "Preseason" : `Week ${g.leg}`;
@@ -794,6 +818,7 @@ async function tradesView() {
         ${g.realized < 0.35 ? `<span class="chip proj-chip">🔮 Mostly projected</span>` : ""}
         <span class="played" title="Share of this trade's total value that's already been scored"><span class="played-bar"><span style="width:${pctPlayed}%"></span></span>${pctPlayed}% played out</span></div>
       <div class="trade-sides">${g.sides.map((s) => sideHtml(g, s)).join("")}</div>
+      ${latestHtml(g)}
       ${v ? `<p class="quip trade-verdict">${v}</p>` : ""}
     </article>`;
   }).join("");
@@ -802,7 +827,7 @@ async function tradesView() {
   ui.main.innerHTML = header() + `
     <div class="trade-hero">
       <div class="trade-title">🤝 Trade Tracker</div>
-      <p>${graded.length} trade${graded.length === 1 ? "" : "s"} this season. Grades blend what's already happened with what's projected for the last ${weeksLeft} week${weeksLeft === 1 ? "" : "s"} of the regular season, so early trades stay close to the middle until they play out.</p>
+      <p>${graded.length} trade${graded.length === 1 ? "" : "s"} this season. Grades blend what's already happened with what's projected for the last ${weeksLeft} week${weeksLeft === 1 ? "" : "s"} of the regular season, so early trades stay close to the middle until they play out.${live ? ` <b>Week ${live} live scores included</b>, so grades will keep moving until the last game ends.` : ""}</p>
       <div class="trade-stats">
         ${shark && shark.diff > 0 ? stat("🦈 Trade shark", shark.rid, `+${f1(shark.diff)} value`) : ""}
         ${mark && mark.diff < 0 ? stat("🎣 Easiest mark", mark.rid, `${f1(mark.diff)} value`) : ""}
@@ -811,7 +836,7 @@ async function tradesView() {
       </div>
     </div>
     <div class="trade-grid">${cards}</div>
-    <p class="note"><b>How grades work:</b> an even trade is a B; A+ and F are only for lopsided deals. Each player's <b>value</b> is points above a waiver-level player at his position (so a QB's big raw totals don't automatically win), counting points already scored for the receiving team since the trade (bench included, byes not penalized) plus Sleeper's projection for weeks ${ctx.lastDone + 1}–${regEnd} in your league's scoring if he's still on the roster. "% played out" shows how much of a trade's value is real points vs projection. Player-for-FAAB deals get 💰 instead of a grade.</p>`;
+    <p class="note"><b>How grades work:</b> an even trade is a B; A+ and F are only for lopsided deals. Each player's <b>value</b> is points above a waiver-level player at his position (so a QB's big raw totals don't automatically win), counting points already scored for the receiving team since the trade (bench included, byes not penalized${live ? `, Week ${live} live points included` : ""}) plus Sleeper's projection for weeks ${ctx.lastDone + 1}–${regEnd} in your league's scoring if he's still on the roster. "% played out" shows how much of a trade's value is real points vs projection. Player-for-FAAB deals get 💰 instead of a grade.</p>`;
 }
 
 // ---------- 🛒 waiver wire ----------

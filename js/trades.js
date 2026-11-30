@@ -3,7 +3,7 @@
 //   • points already scored for the receiving team since the trade, and
 //   • projected rest-of-season points (only for players still on that roster).
 // Early trades lean on projections, late trades on real output. Raw points are still shown for context.
-import { sleeper } from "./sleeper.js?v=20261126123222";
+import { sleeper } from "./sleeper.js?v=20261130091923";
 
 /** All completed trades this season, newest first. */
 export async function loadTrades(leagueId, maxWeek) {
@@ -46,19 +46,20 @@ export function replacementLevels(weekPoints, posOf, rosterPositions, teams) {
  * @param opts.repl           { [pos]: weekly replacement points }
  * @param opts.posOf          pid -> position
  */
-export function gradeTrades(trades, allWeeks, lastDone, { currentRosters = new Map(), ros = new Map(), repl = {}, posOf = () => "" } = {}) {
+export function gradeTrades(trades, allWeeks, scoredThrough, { currentRosters = new Map(), ros = new Map(), repl = {}, posOf = () => "" } = {}) {
   const rowFor = (w, rid) => (allWeeks[w] || []).find((r) => r.roster_id === rid);
   const production = (pid, rid, fromWeek) => {
-    let pts = 0, started = 0, games = 0;
-    for (let w = Math.max(1, fromWeek); w <= lastDone; w++) {
+    let pts = 0, started = 0, games = 0, latest = 0;
+    for (let w = Math.max(1, fromWeek); w <= scoredThrough; w++) {
       const row = rowFor(w, rid);
       if (!row || !(row.players || []).includes(pid)) continue;
       const p = row.players_points?.[pid] ?? 0;
       pts += p;
+      if (w === scoredThrough) latest = p;
       if (p !== 0) games++; // a 0 is usually a bye or inactive: don't charge replacement for it
       if ((row.starters || []).includes(pid)) started += p;
     }
-    return { pts, started, games };
+    return { pts, started, games, latest };
   };
 
   return trades.map((t) => {
@@ -69,7 +70,7 @@ export function gradeTrades(trades, allWeeks, lastDone, { currentRosters = new M
       const flip = trades.find((o) => o.created > t.created && o.drops?.[pid] === rid);
       const onRosterNow = currentRosters.has(rid)
         ? currentRosters.get(rid).has(pid)
-        : (allWeeks[lastDone] || []).find((r) => r.roster_id === rid)?.players?.includes(pid);
+        : (allWeeks[scoredThrough] || []).find((r) => r.roster_id === rid)?.players?.includes(pid);
       const future = onRosterNow && !flip ? (ros.get(pid) || { pts: 0, games: 0 }) : { pts: 0, games: 0 };
       const r = repl[posOf(pid)] || 0;
       const valueSoFar = Math.max(0, prod.pts - r * prod.games);
@@ -77,7 +78,7 @@ export function gradeTrades(trades, allWeeks, lastDone, { currentRosters = new M
       (got[rid] ||= []).push({
         pid, ...prod, ros: future.pts, valueSoFar, valueRos, value: valueSoFar + valueRos,
         flipped: flip ? (flip.leg || 1) : null,
-        gone: !flip && !onRosterNow && lastDone >= leg,
+        gone: !flip && !onRosterNow && scoredThrough >= leg,
       });
     }
     const all = Object.values(got).flat();
@@ -91,7 +92,7 @@ export function gradeTrades(trades, allWeeks, lastDone, { currentRosters = new M
       const value = sum(received, "value"), sentValue = sum(sent, "value");
       return {
         rid, received, faabIn, picksIn,
-        recvPts: sum(received, "pts"), recvRos: sum(received, "ros"),
+        recvPts: sum(received, "pts"), recvLatest: sum(received, "latest"), recvRos: sum(received, "ros"),
         value, sentValue, diff: value - sentValue,
         onlyUnscored: !received.length && (faabIn > 0 || picksIn.length > 0),
       };

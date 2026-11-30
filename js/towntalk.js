@@ -1,10 +1,10 @@
 // 🗣️ Talk of the Town: whatever the group chat is arguing about, backed by live numbers.
 // Topics are configured per league below; every number (and the verdict) is recomputed from
 // Sleeper each time, so the take stays honest if the trade swings the other way.
-import { avatarUrl } from "./sleeper.js?v=20261126123222";
-import { personaFor } from "./personas.js?v=20261126123222";
-import { teamsThrough } from "./newsletter.js?v=20261126123222";
-import { esc, f1, rec, seeded } from "./util.js?v=20261126123222";
+import { avatarUrl } from "./sleeper.js?v=20261130091923";
+import { personaFor } from "./personas.js?v=20261130091923";
+import { teamsThrough } from "./newsletter.js?v=20261130091923";
+import { esc, f1, rec, seeded } from "./util.js?v=20261130091923";
 
 // league_id -> topics. A topic shows on newsletters (recap or preview) for weeks `from`..`to`.
 export const TOPICS = {
@@ -64,9 +64,9 @@ function before(pid, allWeeks, until) {
 const avg = (gs) => { const p = gs.filter((g) => g.pts > 0); return p.length ? p.reduce((t, g) => t + g.pts, 0) / p.length : 0; };
 
 const SWING = [
-  "{n} went <b>{x}</b>, then <b>{y}</b>. Good luck setting a lineup around that.",
-  "{n}: <b>{x}</b> one week, <b>{y}</b> the next. Flip a coin before you start him.",
-  "{n} has bounced between <b>{x}</b> and <b>{y}</b>. A weekly headache with a jersey number.",
+  "{n} has gone {seq}. Good luck setting a lineup around that.",
+  "{n} since the trade: {seq}. Flip a coin before you start him.",
+  "{n} has put up {seq}. A weekly headache with a jersey number.",
 ];
 
 /** One-line read on a player: boom-bust, heating up, cooling off, steady, or a bench throw-in. */
@@ -80,8 +80,9 @@ function readOn(name, since, pre, seen) {
   const cooling = b && a <= b * 0.8;
   if (played.length >= 2 && lo / hi < 0.45) {
     const n = seen.swing = (seen.swing || 0) + 1;
-    const [x, y] = played.slice(-2).map((g) => f1(g.pts));
-    return { tag: "🎢 Boom or bust", cls: "bad", text: SWING[(n - 1) % SWING.length].replace("{n}", name).replace("{x}", x).replace("{y}", y)
+    const nums = played.map((g) => `<b>${f1(g.pts)}</b>`);
+    const seq = nums.length > 2 ? `${nums.slice(0, -1).join(", ")}, then ${nums.at(-1)}` : nums.join(", then ");
+    return { tag: "🎢 Boom or bust", cls: "bad", text: SWING[(n - 1) % SWING.length].replace("{n}", name).replace("{seq}", seq)
       + (cooling ? ` He was averaging ${f1(b)} before the trade; it's ${f1(a)} since.` : "") };
   }
   if (b && a >= b * 1.25) {
@@ -102,6 +103,7 @@ function readOn(name, since, pre, seen) {
  */
 export function buildTownTalk(d) {
   const { teams, allWeeks, through, players } = d;
+  const done = d.done ?? through, live = d.live && through >= d.live ? d.live : null;
   const byOwner = new Map(teams.map((t) => [String(t.owner).toLowerCase(), t]));
   const byRoster = new Map(teams.map((t) => [t.rosterId, t]));
   const pname = (pid) => players[pid]?.name || pid;
@@ -132,7 +134,7 @@ export function buildTownTalk(d) {
         return { pid, since, pre, total: since.reduce((s, g) => s + g.pts, 0), read: readOn(`<b>${esc(pname(pid))}</b>`, since, pre, seen) };
       }).sort((x, y) => y.total - x.total);
       const recPre = teamsThrough(teams, allWeeks, first - 1).find((x) => x.rosterId === t.rosterId);
-      const recNow = teamsThrough(teams, allWeeks, through).find((x) => x.rosterId === t.rosterId);
+      const recNow = teamsThrough(teams, allWeeks, Math.max(done, first - 1)).find((x) => x.rosterId === t.rosterId);
       const post = { w: recNow.wins - recPre.wins, l: recNow.losses - recPre.losses, t: recNow.ties - recPre.ties };
       return { t, ps, total: ps.reduce((s, p) => s + p.total, 0), recPre, post };
     });
@@ -163,7 +165,7 @@ export function buildTownTalk(d) {
       ${s.ps.map((p) => `<div class="tt-player">
         <div class="tt-ph"><b>${esc(pname(p.pid))}</b> <span class="dim">${esc(players[p.pid]?.pos || "")}${players[p.pid]?.team ? " · " + esc(players[p.pid].team) : ""}</span>
           ${p.read.tag ? `<span class="tt-tag ${p.read.cls || ""}">${p.read.tag}</span>` : ""}</div>
-        <div class="tt-weeks">${weeks.map((w) => { const g = p.since.find((x) => x.w === w); return `<span class="tt-wk${g && !g.started ? " bench" : ""}" title="${g && !g.started ? "on the bench" : ""}"><i>Wk ${w}</i>${g ? (g.pts ? f1(g.pts) : "–") : "–"}</span>`; }).join("")}<span class="tt-wk tot"><i>Total</i>${f1(p.total)}</span></div>
+        <div class="tt-weeks">${weeks.map((w) => { const g = p.since.find((x) => x.w === w); return `<span class="tt-wk${g && !g.started ? " bench" : ""}${w === live ? " live" : ""}" title="${g && !g.started ? "on the bench" : w === live ? "in progress" : ""}"><i>Wk ${w}${w === live ? " 🔴" : ""}</i>${g ? (g.pts ? f1(g.pts) : w === live ? "…" : "–") : "–"}</span>`; }).join("")}<span class="tt-wk tot"><i>Total</i>${f1(p.total)}</span></div>
         <p class="tt-read">${p.read.text}</p>
       </div>`).join("")}
       <div class="tt-sum">Side total since the trade: <b>${f1(s.total)}</b></div>
@@ -175,7 +177,7 @@ export function buildTownTalk(d) {
       <div class="tt-kicker">The trade everyone's talking about · Week ${topic.week}</div>
       <p class="pv-story">${story.join(" ")}</p>
       <div class="tt-grid">${sideHtml(sides[0], "got")}${sideHtml(sides[1], "got")}</div>
-      <p class="note">Points while on the new team, weeks ${first}–${through}. Bench weeks are faded; "–" means a bye or a zero.</p>
+      <p class="note">Points while on the new team, weeks ${first}–${through}${live ? ` (🔴 Week ${live} is live; "…" = hasn't played yet)` : ""}. Bench weeks are faded; "–" means a bye or a zero.</p>
     </div>`);
   }
   if (!cards.length) return { html: "", tldr: [] };

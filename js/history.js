@@ -1,7 +1,7 @@
 // League history: every season back to the league's first (via previous_league_id).
 // Completed seasons are cached permanently in IndexedDB, so they only download once per browser.
-import { sleeper, archive } from "./sleeper.js?v=20261126123222";
-import { pairs } from "./util.js?v=20261126123222";
+import { sleeper, archive } from "./sleeper.js?v=20261130091923";
+import { pairs } from "./util.js?v=20261130091923";
 
 const VERSION = "hist-v1";
 
